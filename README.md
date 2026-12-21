@@ -504,7 +504,7 @@ map, still works for a one-key rule.)
 
 | Key | Arguments |
 |-----|-----------|
-| `ip`, `forwarded_ip`, `http_method` | none: pass `{}`. `forwarded_ip` also needs `forwarded_ip_config` on the statement. |
+| `ip`, `forwarded_ip`, `asn`, `http_method` | none: pass `{}`. `forwarded_ip` also needs `forwarded_ip_config` on the statement. `asn` is the network that owns the source IP. |
 | `ja3_fingerprint`, `ja4_fingerprint` | `fallback_behavior` (`MATCH` or `NO_MATCH`) |
 | `header`, `cookie`, `query_argument` | `name`, `priority`, `type` (text transformation) |
 | `uri_path`, `query_string` | `priority`, `type` (text transformation) |
@@ -526,8 +526,8 @@ rate_based_statement = {
 A TLS fingerprint alone is shared by every user of the same browser build, so pair it with
 another key (or a `scope_down_statement`) rather than rate limiting on it by itself. The
 fingerprint is that of the connection terminating at the protected resource: behind a CDN
-it is the CDN's handshake, not the end client's. The fingerprint keys need AWS provider
-5.90.1 or later. See [examples/wafv2-rate-limit-custom-keys](examples/wafv2-rate-limit-custom-keys).
+it is the CDN's handshake, not the end client's. The module needs AWS provider 6.5.0 or
+later (the fingerprint keys arrived in 5.90.1, `asn` in 6.5.0). See [examples/wafv2-rate-limit-custom-keys](examples/wafv2-rate-limit-custom-keys).
 
 ## Pre-commit hooks & Golang for Terratest
 

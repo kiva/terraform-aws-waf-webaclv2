@@ -2629,8 +2629,13 @@ resource "aws_wafv2_web_acl" "main" {
                     fallback_behavior = lookup(ja4_fingerprint.value, "fallback_behavior")
                   }
                 }
-                # ip, forwarded_ip and http_method take no arguments: pass an empty map, e.g.
-                # { ip = {} }. forwarded_ip also needs the statement's forwarded_ip_config.
+                # asn, ip, forwarded_ip and http_method take no arguments: pass an empty map,
+                # e.g. { ip = {} }. forwarded_ip also needs the statement's forwarded_ip_config,
+                # which asn then uses too, taking the network of the forwarded address.
+                dynamic "asn" {
+                  for_each = contains(keys(custom_key.value), "asn") ? [1] : []
+                  content {}
+                }
                 dynamic "ip" {
                   for_each = contains(keys(custom_key.value), "ip") ? [1] : []
                   content {}

@@ -4,8 +4,9 @@ terraform {
   required_providers {
     aws = {
       source = "hashicorp/aws"
-      # 5.90.1 is the first release with ja3_fingerprint / ja4_fingerprint rate-limit keys.
-      version = ">= 5.90.1"
+      # 6.5.0 is the first release with the asn rate-limit key (ja3_fingerprint and
+      # ja4_fingerprint arrived in 5.90.1).
+      version = ">= 6.5.0"
     }
   }
 }

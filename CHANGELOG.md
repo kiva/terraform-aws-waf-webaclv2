@@ -6,8 +6,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 - chore: cleanup versions.tf
-- feat: `custom_keys` list on `rate_based_statement` for composite rate-limit keys, with new key types `ja3_fingerprint`, `ja4_fingerprint`, `ip`, `forwarded_ip`, `http_method`, `cookie` and `label_namespace`
-- chore: require AWS provider >= 5.90.1
+- feat: `custom_keys` list on `rate_based_statement` for composite rate-limit keys, with new key types `ja3_fingerprint`, `ja4_fingerprint`, `asn`, `ip`, `forwarded_ip`, `http_method`, `cookie` and `label_namespace`
+- chore: require AWS provider >= 6.5.0
 
 
 <a name="5.1.0"></a>

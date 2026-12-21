@@ -88,6 +88,37 @@ module "waf" {
         ]
       }
     },
+    {
+      # One counter per (JA4 fingerprint, network) pair. A tool run from a hosting provider
+      # shares one counter however many of that provider's addresses it uses, and a breach
+      # only affects that fingerprint on that network.
+      name     = "rate-limit-ja4-and-asn"
+      priority = "3"
+      action   = "count"
+
+      visibility_config = {
+        cloudwatch_metrics_enabled = false
+        metric_name                = "rate-limit-ja4-and-asn"
+        sampled_requests_enabled   = false
+      }
+
+      rate_based_statement = {
+        limit                 = 1000
+        evaluation_window_sec = 300
+        aggregate_key_type    = "CUSTOM_KEYS"
+
+        custom_keys = [
+          {
+            ja4_fingerprint = {
+              fallback_behavior = "NO_MATCH"
+            }
+          },
+          {
+            asn = {}
+          },
+        ]
+      }
+    },
   ]
 
   tags = {
