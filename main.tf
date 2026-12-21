@@ -2551,8 +2551,14 @@ resource "aws_wafv2_web_acl" "main" {
               }
             }
 
+            # Aggregation keys for aggregate_key_type = "CUSTOM_KEYS". `custom_key` (a single
+            # map) is kept for existing callers; `custom_keys` is a list of such maps, one
+            # key type per entry, which AWS combines into a composite key (up to five).
             dynamic "custom_key" {
-              for_each = length(lookup(rate_based_statement.value, "custom_key", {})) == 0 ? [] : [lookup(rate_based_statement.value, "custom_key", {})]
+              for_each = concat(
+                length(lookup(rate_based_statement.value, "custom_key", {})) == 0 ? [] : [lookup(rate_based_statement.value, "custom_key", {})],
+                lookup(rate_based_statement.value, "custom_keys", [])
+              )
               content {
                 dynamic "header" {
                   for_each = length(lookup(custom_key.value, "header", {})) == 0 ? [] : [lookup(custom_key.value, "header", {})]
@@ -2591,6 +2597,51 @@ resource "aws_wafv2_web_acl" "main" {
                       type     = lookup(query_string.value, "type")
                     }
                   }
+                }
+                dynamic "cookie" {
+                  for_each = length(lookup(custom_key.value, "cookie", {})) == 0 ? [] : [lookup(custom_key.value, "cookie", {})]
+                  content {
+                    name = lookup(cookie.value, "name")
+                    text_transformation {
+                      priority = lookup(cookie.value, "priority")
+                      type     = lookup(cookie.value, "type")
+                    }
+                  }
+                }
+                dynamic "label_namespace" {
+                  for_each = length(lookup(custom_key.value, "label_namespace", {})) == 0 ? [] : [lookup(custom_key.value, "label_namespace", {})]
+                  content {
+                    namespace = lookup(label_namespace.value, "namespace")
+                  }
+                }
+                # ja3_fingerprint / ja4_fingerprint: the TLS fingerprint of the connection that
+                # terminates at the protected resource. Behind a CDN that is the CDN's
+                # handshake, not the end client's.
+                dynamic "ja3_fingerprint" {
+                  for_each = length(lookup(custom_key.value, "ja3_fingerprint", {})) == 0 ? [] : [lookup(custom_key.value, "ja3_fingerprint", {})]
+                  content {
+                    fallback_behavior = lookup(ja3_fingerprint.value, "fallback_behavior")
+                  }
+                }
+                dynamic "ja4_fingerprint" {
+                  for_each = length(lookup(custom_key.value, "ja4_fingerprint", {})) == 0 ? [] : [lookup(custom_key.value, "ja4_fingerprint", {})]
+                  content {
+                    fallback_behavior = lookup(ja4_fingerprint.value, "fallback_behavior")
+                  }
+                }
+                # ip, forwarded_ip and http_method take no arguments: pass an empty map, e.g.
+                # { ip = {} }. forwarded_ip also needs the statement's forwarded_ip_config.
+                dynamic "ip" {
+                  for_each = contains(keys(custom_key.value), "ip") ? [1] : []
+                  content {}
+                }
+                dynamic "forwarded_ip" {
+                  for_each = contains(keys(custom_key.value), "forwarded_ip") ? [1] : []
+                  content {}
+                }
+                dynamic "http_method" {
+                  for_each = contains(keys(custom_key.value), "http_method") ? [1] : []
+                  content {}
                 }
               }
             }

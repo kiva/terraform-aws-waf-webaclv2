@@ -495,6 +495,40 @@ No modules.
 
 See LICENSE for full details.
 
+## Rate limiting on custom keys
+
+Set `aggregate_key_type = "CUSTOM_KEYS"` on a `rate_based_statement` and list the keys in
+`custom_keys`. Each entry holds one key type; AWS WAF combines up to five into a composite
+key and keeps a separate counter for every distinct combination. (`custom_key`, a single
+map, still works for a one-key rule.)
+
+| Key | Arguments |
+|-----|-----------|
+| `ip`, `forwarded_ip`, `http_method` | none: pass `{}`. `forwarded_ip` also needs `forwarded_ip_config` on the statement. |
+| `ja3_fingerprint`, `ja4_fingerprint` | `fallback_behavior` (`MATCH` or `NO_MATCH`) |
+| `header`, `cookie`, `query_argument` | `name`, `priority`, `type` (text transformation) |
+| `uri_path`, `query_string` | `priority`, `type` (text transformation) |
+| `label_namespace` | `namespace` |
+
+```hcl
+rate_based_statement = {
+  limit                 = 300
+  evaluation_window_sec = 300
+  aggregate_key_type    = "CUSTOM_KEYS"
+
+  custom_keys = [
+    { ja4_fingerprint = { fallback_behavior = "NO_MATCH" } },
+    { ip = {} },
+  ]
+}
+```
+
+A TLS fingerprint alone is shared by every user of the same browser build, so pair it with
+another key (or a `scope_down_statement`) rather than rate limiting on it by itself. The
+fingerprint is that of the connection terminating at the protected resource: behind a CDN
+it is the CDN's handshake, not the end client's. The fingerprint keys need AWS provider
+5.90.1 or later. See [examples/wafv2-rate-limit-custom-keys](examples/wafv2-rate-limit-custom-keys).
+
 ## Pre-commit hooks & Golang for Terratest
 
 ### Install dependencies
