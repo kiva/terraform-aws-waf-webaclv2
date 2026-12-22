@@ -1,3 +1,20 @@
+locals {
+  # Key types the single-map `custom_key` rendered before `custom_keys` existed. The map
+  # keeps rendering only these, so a key it used to ignore is still ignored.
+  rate_limit_legacy_key_types = ["header", "query_argument", "query_string", "uri_path"]
+
+  # Every key type a `custom_keys` entry may hold.
+  rate_limit_key_types = [
+    "asn", "cookie", "forwarded_ip", "header", "http_method", "ip", "ja3_fingerprint",
+    "ja4_fingerprint", "label_namespace", "query_argument", "query_string", "uri_path",
+  ]
+
+  # The `custom_keys` entries of every rate-based rule, for the check on the web ACL.
+  rate_limit_custom_keys = flatten([
+    for rule in var.rules : try(rule.rate_based_statement.custom_keys, [])
+  ])
+}
+
 #####
 # WAFv2 web acl
 #####
@@ -2551,8 +2568,21 @@ resource "aws_wafv2_web_acl" "main" {
               }
             }
 
+            # Aggregation keys for aggregate_key_type = "CUSTOM_KEYS". `custom_key` (a single
+            # map) is kept for existing callers; `custom_keys` is a list of such maps, one
+            # key type per entry, which AWS combines into a composite key (up to five). The
+            # precondition at the end of this resource rejects an entry that does not hold
+            # exactly one known key type.
             dynamic "custom_key" {
-              for_each = length(lookup(rate_based_statement.value, "custom_key", {})) == 0 ? [] : [lookup(rate_based_statement.value, "custom_key", {})]
+              for_each = concat(
+                [
+                  for legacy in [{
+                    for name, value in lookup(rate_based_statement.value, "custom_key", {}) :
+                    name => value if contains(local.rate_limit_legacy_key_types, name)
+                  }] : legacy if length(legacy) > 0
+                ],
+                lookup(rate_based_statement.value, "custom_keys", [])
+              )
               content {
                 dynamic "header" {
                   for_each = length(lookup(custom_key.value, "header", {})) == 0 ? [] : [lookup(custom_key.value, "header", {})]
@@ -2591,6 +2621,56 @@ resource "aws_wafv2_web_acl" "main" {
                       type     = lookup(query_string.value, "type")
                     }
                   }
+                }
+                dynamic "cookie" {
+                  for_each = lookup(custom_key.value, "cookie", null) != null ? [lookup(custom_key.value, "cookie", null)] : []
+                  content {
+                    name = lookup(cookie.value, "name")
+                    text_transformation {
+                      priority = lookup(cookie.value, "priority")
+                      type     = lookup(cookie.value, "type")
+                    }
+                  }
+                }
+                dynamic "label_namespace" {
+                  for_each = lookup(custom_key.value, "label_namespace", null) != null ? [lookup(custom_key.value, "label_namespace", null)] : []
+                  content {
+                    namespace = lookup(label_namespace.value, "namespace")
+                  }
+                }
+                # ja3_fingerprint / ja4_fingerprint: the TLS fingerprint of the connection that
+                # terminates at the protected resource. Behind a CDN that is the CDN's
+                # handshake, not the end client's.
+                dynamic "ja3_fingerprint" {
+                  for_each = lookup(custom_key.value, "ja3_fingerprint", null) != null ? [lookup(custom_key.value, "ja3_fingerprint", null)] : []
+                  content {
+                    fallback_behavior = lookup(ja3_fingerprint.value, "fallback_behavior")
+                  }
+                }
+                dynamic "ja4_fingerprint" {
+                  for_each = lookup(custom_key.value, "ja4_fingerprint", null) != null ? [lookup(custom_key.value, "ja4_fingerprint", null)] : []
+                  content {
+                    fallback_behavior = lookup(ja4_fingerprint.value, "fallback_behavior")
+                  }
+                }
+                # asn, ip, forwarded_ip and http_method take no arguments: pass an empty map,
+                # e.g. { ip = {} }. A null value leaves the key out. forwarded_ip also needs the statement's forwarded_ip_config,
+                # which asn then uses too, taking the network of the forwarded address.
+                dynamic "asn" {
+                  for_each = lookup(custom_key.value, "asn", null) != null ? [1] : []
+                  content {}
+                }
+                dynamic "ip" {
+                  for_each = lookup(custom_key.value, "ip", null) != null ? [1] : []
+                  content {}
+                }
+                dynamic "forwarded_ip" {
+                  for_each = lookup(custom_key.value, "forwarded_ip", null) != null ? [1] : []
+                  content {}
+                }
+                dynamic "http_method" {
+                  for_each = lookup(custom_key.value, "http_method", null) != null ? [1] : []
+                  content {}
                 }
               }
             }
@@ -7181,6 +7261,19 @@ resource "aws_wafv2_web_acl" "main" {
       cloudwatch_metrics_enabled = lookup(visibility_config.value, "cloudwatch_metrics_enabled", true)
       metric_name                = lookup(visibility_config.value, "metric_name", "${var.name_prefix}-default-web-acl-metric-name")
       sampled_requests_enabled   = lookup(visibility_config.value, "sampled_requests_enabled", true)
+    }
+  }
+
+  lifecycle {
+    # An entry with no known key type would render an empty custom_key block, and one with
+    # two would render both in a single block. Both plan cleanly and only fail at apply.
+    precondition {
+      condition = alltrue([
+        for entry in local.rate_limit_custom_keys :
+        length(setsubtract(keys(entry), local.rate_limit_key_types)) == 0 &&
+        length([for name in keys(entry) : name if lookup(entry, name, null) != null]) == 1
+      ])
+      error_message = "Each rate_based_statement custom_keys entry must hold exactly one key type with a non-null value. Valid key types: asn, cookie, forwarded_ip, header, http_method, ip, ja3_fingerprint, ja4_fingerprint, label_namespace, query_argument, query_string, uri_path."
     }
   }
 }

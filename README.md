@@ -429,7 +429,7 @@ Module managed by:
 
 | Name | Version |
 |------|---------|
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.0.2 |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.2.0 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 4.52.0 |
 
 ## Providers
@@ -494,6 +494,46 @@ No modules.
 ## License
 
 See LICENSE for full details.
+
+## Rate limiting on custom keys
+
+Set `aggregate_key_type = "CUSTOM_KEYS"` on a `rate_based_statement` and list the keys in
+`custom_keys`. Each entry holds one key type; AWS WAF combines up to five into a composite
+key and keeps a separate counter for every distinct combination. (`custom_key`, a single
+map, still works for a one-key rule.)
+
+| Key | Arguments |
+|-----|-----------|
+| `ip`, `forwarded_ip`, `asn`, `http_method` | none: pass `{}`. `forwarded_ip` also needs `forwarded_ip_config` on the statement. `asn` is the network that owns the source IP. |
+| `ja3_fingerprint`, `ja4_fingerprint` | `fallback_behavior` (`MATCH` or `NO_MATCH`) |
+| `header`, `cookie`, `query_argument` | `name`, `priority`, `type` (text transformation) |
+| `uri_path`, `query_string` | `priority`, `type` (text transformation) |
+| `label_namespace` | `namespace` |
+
+```hcl
+rate_based_statement = {
+  limit                 = 300
+  evaluation_window_sec = 300
+  aggregate_key_type    = "CUSTOM_KEYS"
+
+  custom_keys = [
+    { ja4_fingerprint = { fallback_behavior = "NO_MATCH" } },
+    { ip = {} },
+  ]
+}
+```
+
+Each `custom_keys` entry must hold exactly one key type with a non-null value; the plan
+fails otherwise. AWS WAF leaves a request out of a rate-based rule when it lacks any part
+of the key, so a request without the named `header`, `cookie` or `query_argument`, or
+without a label in the `label_namespace`, is not counted or limited by that rule. Do not
+rely on such a key alone to stop a client that can simply omit it.
+
+A TLS fingerprint alone is shared by every user of the same browser build, so pair it with
+another key (or a `scope_down_statement`) rather than rate limiting on it by itself. The
+fingerprint is that of the connection terminating at the protected resource: behind a CDN
+it is the CDN's handshake, not the end client's. The module needs AWS provider 6.5.0 or
+later (the fingerprint keys arrived in 5.90.1, `asn` in 6.5.0). See [examples/wafv2-rate-limit-custom-keys](examples/wafv2-rate-limit-custom-keys).
 
 ## Pre-commit hooks & Golang for Terratest
 
