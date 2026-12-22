@@ -429,7 +429,7 @@ Module managed by:
 
 | Name | Version |
 |------|---------|
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.0.2 |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.2.0 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | >= 4.52.0 |
 
 ## Providers
@@ -522,6 +522,12 @@ rate_based_statement = {
   ]
 }
 ```
+
+Each `custom_keys` entry must hold exactly one key type with a non-null value; the plan
+fails otherwise. AWS WAF leaves a request out of a rate-based rule when it lacks any part
+of the key, so a request without the named `header`, `cookie` or `query_argument`, or
+without a label in the `label_namespace`, is not counted or limited by that rule. Do not
+rely on such a key alone to stop a client that can simply omit it.
 
 A TLS fingerprint alone is shared by every user of the same browser build, so pair it with
 another key (or a `scope_down_statement`) rather than rate limiting on it by itself. The

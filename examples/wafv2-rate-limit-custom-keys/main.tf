@@ -57,6 +57,11 @@ module "waf" {
       # One counter per (JA4 fingerprint, User-Agent) pair, regardless of source IP. This
       # follows a client across a rotating proxy pool; set the limit above what the most
       # common real browser build sends in the window, or add a scope_down_statement.
+      #
+      # AWS WAF leaves a request out of a rate-based rule when it lacks any part of the
+      # key, so a client that sends no User-Agent header is never counted here. Pair this
+      # rule with one that does not depend on the header, such as the JA4 and ASN rule
+      # below, or block requests without a User-Agent in an earlier rule.
       name     = "rate-limit-ja4-and-user-agent"
       priority = "2"
       action   = "count"
